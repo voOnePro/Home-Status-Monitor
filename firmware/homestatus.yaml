@@ -1,0 +1,223 @@
+esphome:
+  name: homestatus
+  friendly_name: HomeStatus
+
+esp32:
+  # Generic ESP-WROOM-32 dev module, CH340C, USB 5 V. PlatformIO id esp32dev.
+  board: esp32dev
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_BT_NIMBLE_MAX_CONNECTIONS: "3"
+
+logger:
+  level: INFO
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: HomeStatus-Setup
+    password: !secret ota_password
+
+captive_portal:
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+time:
+  - platform: sntp
+    id: sntp_time
+    timezone: UTC
+
+http_request:
+  id: http_ingest
+  timeout: 10s
+
+external_components:
+  - source: github://ylianst/esp-fbot@2b22754e7691
+  - source:
+      type: local
+      path: components
+
+esp32_ble_tracker:
+  on_ble_advertise:
+    - then:
+        - lambda: |-
+            const std::string name = x.get_name();
+            bool interesting = false;
+            const char *marks[] = {"FOSSIBOT", "FOSSiBOT", "AFERIY", "POWER", "SYDPOWER"};
+            for (const char *mark : marks) {
+              if (!name.empty() && name.find(mark) != std::string::npos) interesting = true;
+            }
+            for (const auto &uuid : x.get_service_uuids()) {
+              const std::string text = uuid.to_string();
+              if (text.find("a002") != std::string::npos || text.find("A002") != std::string::npos) {
+                interesting = true;
+              }
+            }
+            if (!interesting) return;
+            ESP_LOGI("hs-scan", "addr=%s name=%s rssi=%d services=%u", x.address_str().c_str(), name.c_str(),
+                     x.get_rssi(), (unsigned) x.get_service_uuids().size());
+            for (const auto &uuid : x.get_service_uuids()) {
+              ESP_LOGI("hs-scan", "  uuid=%s", uuid.to_string().c_str());
+            }
+
+ble_client:
+  - id: ble_fossibot
+    mac_address: !secret fossibot_ble
+  - id: ble_aferiy
+    mac_address: !secret aferiy_ble
+
+fbot:
+  - id: fbot_fossibot
+    ble_client_id: ble_fossibot
+    polling_interval: 5s
+    settings_polling_interval: 60s
+  - id: fbot_aferiy
+    ble_client_id: ble_aferiy
+    polling_interval: 5s
+    settings_polling_interval: 60s
+
+sensor:
+  - platform: fbot
+    fbot_id: fbot_fossibot
+    battery_level:
+      id: soc_fossibot
+      name: "F2400 SoC"
+    input_power:
+      id: in_fossibot
+      name: "F2400 input"
+    output_power:
+      id: out_fossibot
+      name: "F2400 output"
+    total_power:
+      id: tot_fossibot
+      name: "F2400 library total"
+    ac_out_voltage:
+      id: volt_fossibot
+      name: "F2400 AC voltage"
+    remaining_time:
+      id: empty_fossibot
+      name: "F2400 time to empty"
+    time_to_full:
+      id: full_fossibot
+      name: "F2400 time to full"
+  - platform: fbot
+    fbot_id: fbot_aferiy
+    battery_level:
+      id: soc_aferiy
+      name: "P210 SoC"
+    input_power:
+      id: in_aferiy
+      name: "P210 input"
+    output_power:
+      id: out_aferiy
+      name: "P210 output"
+    total_power:
+      id: tot_aferiy
+      name: "P210 library total"
+    ac_out_voltage:
+      id: volt_aferiy
+      name: "P210 AC voltage"
+    remaining_time:
+      id: empty_aferiy
+      name: "P210 time to empty"
+    time_to_full:
+      id: full_aferiy
+      name: "P210 time to full"
+
+switch:
+  - platform: fbot
+    fbot_id: fbot_fossibot
+    ac:
+      id: ac_fossibot
+      name: "F2400 AC"
+  - platform: fbot
+    fbot_id: fbot_aferiy
+    ac:
+      id: ac_aferiy
+      name: "P210 AC"
+
+number:
+  - platform: fbot
+    fbot_id: fbot_fossibot
+    threshold_charge:
+      id: limit_fossibot
+      name: "F2400 charge limit"
+      min_value: 60
+      max_value: 100
+      step: 1
+  - platform: fbot
+    fbot_id: fbot_aferiy
+    threshold_charge:
+      id: limit_aferiy
+      name: "P210 charge limit"
+      min_value: 60
+      max_value: 100
+      step: 1
+
+binary_sensor:
+  - platform: fbot
+    fbot_id: fbot_fossibot
+    connected:
+      id: link_fossibot
+      name: "F2400 link"
+    ac_active:
+      name: "F2400 AC state"
+  - platform: fbot
+    fbot_id: fbot_aferiy
+    connected:
+      id: link_aferiy
+      name: "P210 link"
+    ac_active:
+      name: "P210 AC state"
+
+homestatus_bridge:
+  http_id: http_ingest
+  time_id: sntp_time
+  ingest_url: !secret ingest_url
+  ingest_secret: !secret ingest_secret
+  interval: 15s
+  stations:
+    - station_id: fossibot
+      name: "Fossibot F2400"
+      model: F2400
+      protocol: "esp-fbot@2b22754e7691"
+      source: ble
+      soc: soc_fossibot
+      input_power: in_fossibot
+      output_power: out_fossibot
+      library_total_power: tot_fossibot
+      voltage: volt_fossibot
+      remaining: empty_fossibot
+      time_to_full: full_fossibot
+      ac_switch: ac_fossibot
+      charge_limit: limit_fossibot
+      connected: link_fossibot
+      ac_supported: true
+      charge_limit_supported: true
+      ac_reason: "ESP-FBot (коміт 2b22754) вмикає вихід AC через switch.ac: запис 0 або 1 у holding 26. Міст не шле запис, якщо перемикач уже в потрібному стані. Бібліотека не містить окремого захисту від помилки F2400, де будь-який запис перемикає вихід."
+      charge_limit_reason: "ESP-FBot пише holding 67 через number.threshold_charge. Міст приймає лише 60–100, як офіційний застосунок. Власний обмежувач бібліотеки ширший, 10–100."
+      charge_source_reason: "У ESP-FBot немає команди джерела зарядки. Регістр типу DC-входу знайдено лише на іншій моделі (P280), не в цій бібліотеці."
+    - station_id: aferiy
+      name: "Aferiy P210"
+      model: P210
+      protocol: "esp-fbot@2b22754e7691"
+      source: ble
+      soc: soc_aferiy
+      input_power: in_aferiy
+      output_power: out_aferiy
+      library_total_power: tot_aferiy
+      voltage: volt_aferiy
+      remaining: empty_aferiy
+      time_to_full: full_aferiy
+      ac_switch: ac_aferiy
+      charge_limit: limit_aferiy
+      connected: link_aferiy
+      ac_supported: true
+      charge_limit_supported: true
+      ac_reason: "Той самий ESP-FBot, що й для F2400: switch.ac пише holding 26. Окремого коду під P210 у бібліотеці немає. Міст не шле запис, якщо стан уже збігається."
+      charge_limit_reason: "Той самий number.threshold_charge (holding 67), діапазон мосту 60–100. Окремої карти P210 бібліотека не містить."
+      charge_source_reason: "У ESP-FBot немає команди джерела зарядки ні для P210, ні для F2400."

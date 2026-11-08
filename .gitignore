@@ -1,0 +1,9 @@
+web/node_modules/
+web/.next/
+web/data/
+web/.env
+web/.env.local
+firmware/.esphome/
+firmware/.venv/
+firmware/secrets.yaml
+*.pyc
