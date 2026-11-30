@@ -14,3 +14,4 @@ backup/
 web/.vercel/
 web/.env.*.local
 *.tsbuildinfo
+.vercel/
