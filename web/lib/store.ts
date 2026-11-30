@@ -2,7 +2,8 @@ import { promises as fs } from "fs";
 import path from "path";
 import { addSamples, BUCKET_STEP, tail } from "./buckets";
 import { demoHistory, demoStation } from "./demo";
-import { fetchOutageSchedule, OUTAGE_PLACE, OUTAGE_QUEUE, type OutageSchedule } from "./outage";
+import { fetchOutageSchedule, type OutageSchedule } from "./outage";
+import { deviceSettings, loadSettings } from "./settings";
 import type { CommandResult, Database, HistoryPoint, PendingCommand, StationSample } from "./types";
 import { STATION_IDS } from "./types";
 
@@ -293,28 +294,30 @@ export async function enqueue(input: {
 
 // ---------------------------------------------------------------- графік відключень + дані для Note 4C
 
-const outageMemory = globalThis as typeof globalThis & { __outage?: { at: number; data: OutageSchedule } };
+type OutageEntry = { at: number; key: string; data: OutageSchedule };
+const outageMemory = globalThis as typeof globalThis & { __outage?: OutageEntry };
 const OUTAGE_TTL_S = 600;
 
-/** Графік з Telegram, кешований на 10 хв (Upstash або пам'ять) */
-export async function outageCached(nowMs = Date.now()): Promise<OutageSchedule> {
-  const mem = outageMemory.__outage;
+/** Графік з Telegram, кешований на 10 хв (Upstash або пам'ять); кеш скидається при зміні каналу чи черги */
+export async function outageCached(channel: string, queue: string, nowMs = Date.now()): Promise<OutageSchedule> {
+  const key = `${channel}|${queue}`;
+  const mem = outageMemory.__outage?.key === key ? outageMemory.__outage : undefined;
   const fresh = (at: number) => nowMs - at < OUTAGE_TTL_S * 1000;
   if (mem && fresh(mem.at)) return mem.data;
   if (REDIS_URL && REDIS_TOKEN) {
     const cached = await upstash(["GET", "hs:outage"]).catch(() => null);
     if (cached?.result) {
-      const parsed = JSON.parse(cached.result) as { at: number; data: OutageSchedule };
-      if (fresh(parsed.at)) {
+      const parsed = JSON.parse(cached.result) as OutageEntry;
+      if (parsed.key === key && fresh(parsed.at)) {
         outageMemory.__outage = parsed;
         return parsed.data;
       }
     }
   }
-  const data = await fetchOutageSchedule(nowMs);
+  const data = await fetchOutageSchedule(channel, queue, nowMs);
   // Не вдалося прочитати Telegram — краще старий графік, ніж порожній
   if (!data.fetched && mem) return mem.data;
-  const entry = { at: nowMs, data };
+  const entry: OutageEntry = { at: nowMs, key, data };
   outageMemory.__outage = entry;
   if (REDIS_URL && REDIS_TOKEN) {
     await upstash(["SET", "hs:outage", JSON.stringify(entry), "EX", String(OUTAGE_TTL_S * 6)]).catch(() => null);
@@ -324,7 +327,11 @@ export async function outageCached(nowMs = Date.now()): Promise<OutageSchedule> 
 
 /** Компактний стан для e-paper: план на сьогодні/завтра + факт і заряд станцій за 24 год */
 export async function einkPayload(nowMs = Date.now()) {
-  const [db, outage] = await Promise.all([locked(load), outageCached(nowMs)]);
+  const settings = await loadSettings();
+  const [db, outage] = await Promise.all([
+    locked(load),
+    outageCached(settings.outage.channel, settings.outage.queue, nowMs),
+  ]);
   const day = (d: OutageSchedule["today"]) => ({
     d: d.day,
     m: d.month,
@@ -348,8 +355,9 @@ export async function einkPayload(nowMs = Date.now()) {
   });
   return {
     now: Math.floor(nowMs / 1000),
-    place: OUTAGE_PLACE,
-    queue: OUTAGE_QUEUE,
+    place: settings.outage.place,
+    queue: settings.outage.queue,
+    settings: deviceSettings(settings),
     planFresh: outage.fetched,
     today: day(outage.today),
     tomorrow: day(outage.tomorrow),

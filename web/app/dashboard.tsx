@@ -302,6 +302,7 @@ export function Dashboard() {
         </div>
         <div className="hud-side">
           <a className="chip live" href="/svitlo">Світло · графік</a>
+          <a className="chip" href="/settings">Налаштування</a>
           <span className={data?.demo ? "chip sim" : "chip live"}>{data?.demo ? "Симуляція" : "Наживо"}</span>
           <time className="clock">{clock}</time>
         </div>

@@ -152,7 +152,7 @@ export default function Svitlo() {
       <header className="hud">
         <div>
           <p className="kicker">
-            <Link href="/">← Панель</Link>
+            <Link href="/">← Панель</Link> · <Link href="/settings">Налаштування</Link>
           </p>
           <h1>
             Світло · {data.place} {data.queue}

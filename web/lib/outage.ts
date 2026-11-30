@@ -2,9 +2,6 @@
 // З кожного допису з графіком береться рядок черги ("3.1 06:00 - 08:00, 11:00 - 14:00") і дата ("1 грудня").
 // Кілька дописів на одну дату (оновлення графіка) — перемагає найновіший.
 
-export const OUTAGE_CHANNEL = process.env.OUTAGE_CHANNEL || "pat_cherkasyoblenergo";
-export const OUTAGE_QUEUE = process.env.OUTAGE_QUEUE || "3.1";
-export const OUTAGE_PLACE = process.env.OUTAGE_PLACE || "Черкаси";
 export const TZ = "Europe/Kyiv";
 
 const MONTHS = [
@@ -115,7 +112,7 @@ async function fetchPage(url: string) {
   return parsePosts(await response.text());
 }
 
-export async function fetchOutageSchedule(nowMs = Date.now()): Promise<OutageSchedule> {
+export async function fetchOutageSchedule(channel: string, queue: string, nowMs = Date.now()): Promise<OutageSchedule> {
   const t = kyivDate(nowMs);
   const n = kyivDate(nowMs + 24 * 3600 * 1000);
   const result: OutageSchedule = {
@@ -124,11 +121,11 @@ export async function fetchOutageSchedule(nowMs = Date.now()): Promise<OutageSch
     today: emptyDay(t.day, t.month),
     tomorrow: emptyDay(n.day, n.month),
   };
-  const base = `https://t.me/s/${OUTAGE_CHANNEL}`;
+  const base = `https://t.me/s/${encodeURIComponent(channel)}`;
   const byDate = new Map<string, OutageDay>();
   const apply = (posts: Post[], keepExisting: boolean) => {
     for (const post of posts.sort((a, b) => a.id - b.id)) {
-      const d = parseSchedule(post, OUTAGE_QUEUE);
+      const d = parseSchedule(post, queue);
       if (!d) continue;
       const key = `${d.day}.${d.month}`;
       if (keepExisting && byDate.has(key)) continue;
