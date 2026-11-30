@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { CURRENCIES, QUEUES, REFRESH_OPTIONS, type DeviceStatus, type Settings } from "@/lib/settings-shared";
+import { CURRENCIES, QUEUES, REFRESH_OPTIONS, STATION_MODELS, type DeviceStatus, type Settings } from "@/lib/settings-shared";
 
 type Place = { name: string; region: string; lat: number; lon: number };
 type Preview = { ok: boolean; today: { day: number; month: number; known: boolean; ranges: string }; tomorrow: { day: number; month: number; known: boolean; ranges: string } };
@@ -302,6 +302,15 @@ export default function SettingsPage() {
 
       <section className="slab set-group">
         <h2>Станції</h2>
+        {Object.entries(STATION_MODELS).map(([id, model]) => (
+          <Row key={id} label={`Назва: ${model}`} hint="Підпис на сайті й на Note 4C" error={errors[`stations.names.${id}`]}>
+            <input
+              value={form.stations.names[id] ?? ""}
+              maxLength={16}
+              onChange={(e) => set("stations", { names: { ...form.stations.names, [id]: e.target.value } })}
+            />
+          </Row>
+        ))}
         <Row label="Плата HomeStatus у мережі" hint="Запасний шлях для Note 4C, коли сервер недоступний" error={errors["stations.localUrl"]}>
           <input value={form.stations.localUrl} placeholder="http://192.168.0.150/status.json" onChange={(e) => set("stations", { localUrl: e.target.value })} />
         </Row>

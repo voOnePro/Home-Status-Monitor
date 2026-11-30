@@ -15,7 +15,8 @@ export type Settings = {
     /** Тема екрана графіка відключень на Note 4C */
     outageTheme: "light" | "dark";
   };
-  stations: { localUrl: string };
+  /** names — як підписувати станції на сайті й на Note 4C */
+  stations: { localUrl: string; names: Record<string, string> };
   /** Тема сайту: як у системі, світла або темна */
   ui: { theme: "auto" | "light" | "dark" };
 };
@@ -38,9 +39,12 @@ export const DEFAULT_SETTINGS: Settings = {
     startScreen: "dashboard",
     outageTheme: "light",
   },
-  stations: { localUrl: "http://192.168.0.150/status.json" },
+  stations: { localUrl: "http://192.168.0.150/status.json", names: { fossibot: "ПК", aferiy: "Квартира" } },
   ui: { theme: "light" },
 };
 
 /** Стан Note 4C, який вона повідомляє при кожному запиті до /api/eink */
 export type DeviceStatus = { at: string; version: number | null; battery: number | null; screen: string | null };
+
+/** Станції системи й моделі (для підказок у налаштуваннях) */
+export const STATION_MODELS: Record<string, string> = { fossibot: "Fossibot F2400", aferiy: "Aferiy P210" };

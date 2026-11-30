@@ -6,6 +6,7 @@ import type { HostSnapshot } from "@/lib/host";
 import type { HistoryPoint, StationSample } from "@/lib/types";
 
 type Payload = {
+  names?: Record<string, string>;
   demo: boolean;
   stations: StationSample[];
   history: HistoryPoint[];
@@ -320,7 +321,7 @@ export function Dashboard() {
           const limit = station.capabilities.chargeLimit;
           const source = station.capabilities.chargeSource;
           const limitValue = limits[station.stationId] ?? station.chargeLimitPercent ?? 80;
-          const title = placeLabel[station.stationId] ?? station.name;
+          const title = data?.names?.[station.stationId] ?? placeLabel[station.stationId] ?? station.name;
           const flow =
             station.chargeState === "charging" || station.chargeState === "discharging" ? station.chargeState : "idle";
           const flowWatts = flow === "charging" ? station.inputWatts : station.outputWatts;

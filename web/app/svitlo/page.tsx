@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type Day = { d: number; m: number; known: boolean; off: string; ranges: string };
-type Station = { id: string; model: string; link: boolean; soc: number | null; grid: number; socHist: number[]; gridHist: string };
+type Station = { id: string; model: string; name?: string; link: boolean; soc: number | null; grid: number; socHist: number[]; gridHist: string };
 type Payload = {
   now: number;
   place: string;
@@ -207,7 +207,7 @@ export default function Svitlo() {
         <p className="sv-legend">
           {data.stations.map((st, i) => (
             <span key={st.id}>
-              <i style={{ background: STATION_COLORS[i % 2] }} /> {st.model} {st.soc != null ? `${Math.round(st.soc)} %` : "—"}
+              <i style={{ background: STATION_COLORS[i % 2] }} /> {st.name ?? st.model} {st.soc != null ? `${Math.round(st.soc)} %` : "—"}
               {!st.link ? " (немає зв'язку)" : ""}
             </span>
           ))}

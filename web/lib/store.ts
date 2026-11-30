@@ -129,7 +129,9 @@ export async function viewStations(now = Date.now()) {
         history.push(...demoHistory(id, now));
       }
     }
+    const names = (await loadSettings().catch(() => null))?.stations.names ?? {};
     return {
+      names,
       demo: stations.some((item) => item.demo),
       stations: stations.map((item) => item.sample).filter((item): item is StationSample => item !== null),
       history,
@@ -346,6 +348,7 @@ export async function einkPayload(nowMs = Date.now()) {
     return {
       id,
       model: s?.model || id,
+      name: settings.stations.names[id] || s?.model || id,
       link: live && s?.link === "connected",
       soc: live ? s?.socPercent ?? null : null,
       grid: live ? s?.grid ?? 2 : 2,

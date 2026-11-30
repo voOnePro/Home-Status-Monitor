@@ -15,7 +15,11 @@ export async function loadSettings(): Promise<Settings> {
     weather: { ...DEFAULT_SETTINGS.weather, ...stored.weather },
     outage: { ...DEFAULT_SETTINGS.outage, ...stored.outage },
     device: { ...DEFAULT_SETTINGS.device, ...stored.device },
-    stations: { ...DEFAULT_SETTINGS.stations, ...stored.stations },
+    stations: {
+      ...DEFAULT_SETTINGS.stations,
+      ...stored.stations,
+      names: { ...DEFAULT_SETTINGS.stations.names, ...stored.stations?.names },
+    },
     ui: { ...DEFAULT_SETTINGS.ui, ...stored.ui },
     currencies: stored.currencies ?? DEFAULT_SETTINGS.currencies,
   };
@@ -74,6 +78,12 @@ export function validate(input: unknown, current: Settings): { settings?: Settin
   const theme = u.theme === "dark" || u.theme === "auto" ? u.theme : "light";
 
   const localUrl = text(s.localUrl, 95);
+  const rawNames = (s.names ?? {}) as Record<string, unknown>;
+  const names: Record<string, string> = {};
+  for (const id of Object.keys(DEFAULT_SETTINGS.stations.names)) {
+    names[id] = text(rawNames[id], 16);
+    if (!names[id]) errors[`stations.names.${id}`] = "Вкажіть назву (до 16 символів)";
+  }
   if (localUrl && !/^http:\/\/[\w.-]+(:\d+)?\/\S*$/.test(localUrl)) {
     errors["stations.localUrl"] = "Адреса виду http://192.168.0.150/status.json";
   }
@@ -94,7 +104,7 @@ export function validate(input: unknown, current: Settings): { settings?: Settin
         startScreen,
         outageTheme,
       },
-      stations: { localUrl },
+      stations: { localUrl, names },
       ui: { theme },
     },
   };
