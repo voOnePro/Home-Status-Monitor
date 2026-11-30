@@ -1,0 +1,6 @@
+data/
+.env
+.env.*
+scripts/
+node_modules/
+.next/

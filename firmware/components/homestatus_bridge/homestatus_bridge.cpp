@@ -4,7 +4,9 @@
 #include "esphome/core/log.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace esphome {
 namespace homestatus {
@@ -12,7 +14,128 @@ namespace homestatus {
 static const char *const TAG = "homestatus";
 
 void HomeStatusBridge::setup() {
+  this->hist_.resize(this->stations_.size());
+  for (auto &h : this->hist_) {
+    memset(h.soc, 255, sizeof(h.soc));
+    memset(h.grid, 2, sizeof(h.grid));
+  }
   this->set_interval(this->interval_ms_, [this]() { this->publish_(); });
+  this->set_interval(20000, [this]() { this->sample_(); });
+  if (web_server_base::global_web_server_base != nullptr) {
+    web_server_base::global_web_server_base->add_handler_without_auth(this);
+    web_server_base::global_web_server_base->init();
+  }
+}
+
+// Чи є мережа на вході станції: 0 — ні, 1 — так, 2 — невідомо
+int HomeStatusBridge::grid_state_(const HomeStatusStation &s) const {
+  if (s.connected == nullptr || !s.connected->state) return 2;
+  const bool hz_known = s.ac_in_hz != nullptr && s.ac_in_hz->has_state() && !std::isnan(s.ac_in_hz->state);
+  const bool w_known = s.ac_in_w != nullptr && s.ac_in_w->has_state() && !std::isnan(s.ac_in_w->state);
+  if (hz_known && s.ac_in_hz->state > 40.0f) return 1;
+  if (w_known && s.ac_in_w->state > 5.0f) return 1;
+  if (hz_known || w_known) return 0;
+  return 2;
+}
+
+void HomeStatusBridge::sample_() {
+  if (this->clock_ == nullptr) return;
+  const auto now = this->clock_->now();
+  if (!now.is_valid()) return;
+  const int64_t bucket = static_cast<int64_t>(now.timestamp) / HIST_STEP_S;
+  if (this->hist_bucket_ < 0 || bucket - this->hist_bucket_ >= HIST_LEN) {
+    for (auto &h : this->hist_) {
+      memset(h.soc, 255, sizeof(h.soc));
+      memset(h.grid, 2, sizeof(h.grid));
+    }
+  } else {
+    for (int64_t b = this->hist_bucket_ + 1; b <= bucket; b++) {  // нові (пропущені) кошики — невідомо
+      for (auto &h : this->hist_) {
+        h.soc[b % HIST_LEN] = 255;
+        h.grid[b % HIST_LEN] = 2;
+      }
+    }
+  }
+  if (bucket < this->hist_bucket_) return;  // годинник пішов назад
+  this->hist_bucket_ = bucket;
+  const int idx = static_cast<int>(bucket % HIST_LEN);
+  for (size_t i = 0; i < this->stations_.size(); i++) {
+    const auto &st = this->stations_[i];
+    auto &h = this->hist_[i];
+    if (st.soc != nullptr && st.soc->has_state() && !std::isnan(st.soc->state)) {
+      h.soc[idx] = static_cast<uint8_t>(std::lround(std::fmin(100.0f, std::fmax(0.0f, st.soc->state))));
+    }
+    const int g = grid_state_(st);
+    if (g == 0 || (g == 1 && h.grid[idx] == 2)) h.grid[idx] = g;  // хоч раз без мережі — кошик «без мережі»
+  }
+}
+
+bool HomeStatusBridge::canHandle(AsyncWebServerRequest *request) const {
+  if (request->method() != HTTP_GET) return false;
+  char buf[AsyncWebServerRequest::URL_BUF_SIZE];
+  const auto url = request->url_to(buf);
+  return url.size() == 12 && memcmp(url.c_str(), "/status.json", 12) == 0;
+}
+
+void HomeStatusBridge::handleRequest(AsyncWebServerRequest *request) {
+  const std::string body = this->build_status_();
+  request->send(200, "application/json", body.c_str());
+}
+
+std::string HomeStatusBridge::build_status_() const {
+  std::string out;
+  out.reserve(4096);
+  char buf[64];
+  int64_t now_ts = 0;
+  if (this->clock_ != nullptr && this->clock_->now().is_valid()) now_ts = this->clock_->now().timestamp;
+  snprintf(buf, sizeof(buf), "{\"now\":%lld,\"step\":%d,\"end\":%lld,\"stations\":[", (long long) now_ts,
+           HIST_STEP_S, (long long) this->hist_bucket_);
+  out += buf;
+  for (size_t i = 0; i < this->stations_.size(); i++) {
+    const auto &s = this->stations_[i];
+    if (i) out += ',';
+    out += "{\"id\":\"";
+    out += json_escape_(s.station_id);
+    out += "\",\"model\":\"";
+    out += json_escape_(s.model);
+    out += "\",\"link\":";
+    append_bool_(out, s.connected != nullptr && s.connected->state);
+    out += ",\"soc\":";
+    append_number_(out, s.soc, 1);
+    out += ",\"in\":";
+    append_number_(out, s.input_w, 0);
+    out += ",\"out\":";
+    append_number_(out, s.output_w, 0);
+    out += ",\"acInHz\":";
+    append_number_(out, s.ac_in_hz, 1);
+    out += ",\"acInW\":";
+    append_number_(out, s.ac_in_w, 0);
+    snprintf(buf, sizeof(buf), ",\"grid\":%d,\"socHist\":[", grid_state_(s));
+    out += buf;
+    // від найстаршого кошика до найновішого (end)
+    std::string grid;
+    grid.reserve(HIST_LEN);
+    for (int k = 0; k < HIST_LEN; k++) {
+      const int64_t b = this->hist_bucket_ - (HIST_LEN - 1) + k;
+      const int idx = static_cast<int>(((b % HIST_LEN) + HIST_LEN) % HIST_LEN);
+      const bool valid = this->hist_bucket_ >= 0 && i < this->hist_.size();
+      const uint8_t soc = valid ? this->hist_[i].soc[idx] : 255;
+      const uint8_t g = valid ? this->hist_[i].grid[idx] : 2;
+      if (k) out += ',';
+      if (soc == 255) {
+        out += "-1";
+      } else {
+        snprintf(buf, sizeof(buf), "%u", soc);
+        out += buf;
+      }
+      grid += g == 2 ? '-' : static_cast<char>('0' + g);
+    }
+    out += "],\"gridHist\":\"";
+    out += grid;
+    out += "\"}";
+  }
+  out += "]}";
+  return out;
 }
 
 void HomeStatusBridge::dump_config() {
@@ -52,6 +175,14 @@ void HomeStatusBridge::append_number_(std::string &out, sensor::Sensor *sensor, 
 }
 
 void HomeStatusBridge::append_bool_(std::string &out, bool value) { out += value ? "true" : "false"; }
+
+void HomeStatusBridge::append_switch_(std::string &out, switch_::Switch *sw) {
+  if (sw == nullptr) {
+    out += "null";
+    return;
+  }
+  append_bool_(out, sw->state);
+}
 
 std::string HomeStatusBridge::build_body_() const {
   std::string body = "{\"stations\":[";
@@ -102,11 +233,13 @@ std::string HomeStatusBridge::build_body_() const {
       append_number_(body, s.remaining, 0);
     }
     body += ",\"temperatureC\":null,\"acOutput\":";
-    if (s.ac == nullptr) {
-      body += "null";
-    } else {
-      append_bool_(body, s.ac->state);
-    }
+    append_switch_(body, s.ac);
+    body += ",\"usbOutput\":";
+    append_switch_(body, s.usb);
+    body += ",\"dcOutput\":";
+    append_switch_(body, s.dc);
+    body += ",\"lightOutput\":";
+    append_switch_(body, s.light);
     body += ",\"chargeState\":\"";
     body += charge;
     body += "\",\"chargeLimitPercent\":";
@@ -117,6 +250,12 @@ std::string HomeStatusBridge::build_body_() const {
       snprintf(buf, sizeof(buf), "%.0f", s.charge_limit->state);
       body += buf;
     }
+    body += ",\"acInHz\":";
+    append_number_(body, s.ac_in_hz, 1);
+    body += ",\"acInW\":";
+    append_number_(body, s.ac_in_w, 0);
+    body += ",\"grid\":";
+    body += static_cast<char>('0' + this->grid_state_(s));
     body += ",\"timestamp\":";
     if (this->clock_ != nullptr && this->clock_->now().is_valid()) {
       char stamp[32];
@@ -242,22 +381,34 @@ void HomeStatusBridge::apply_commands_(const std::string &body) {
       this->results_.push_back(result);
       continue;
     }
-    if (command == "acOutput") {
+    if (command == "acOutput" || command == "usbOutput" || command == "dcOutput" || command == "lightOutput") {
+      switch_::Switch *target = nullptr;
+      const char *missing = "Прошивка не передає цей вимикач";
+      if (command == "acOutput") {
+        target = station->ac_supported ? station->ac : nullptr;
+        missing = station->ac_reason.c_str();
+      } else if (command == "usbOutput") {
+        target = station->usb;
+      } else if (command == "dcOutput") {
+        target = station->dc;
+      } else {
+        target = station->light;
+      }
       bool desired = false;
-      if (!station->ac_supported || station->ac == nullptr) {
+      if (target == nullptr) {
         result.status = "unsupported";
-        result.reason = station->ac_reason;
+        result.reason = missing;
       } else if (!object_value_bool_(object, desired)) {
         result.status = "rejected";
         result.reason = "Очікувалось true або false";
-      } else if (station->ac->state == desired) {
+      } else if (target->state == desired) {
         result.status = "unchanged";
-        result.reason = "Вихід AC вже в цьому стані, запис не надсилався";
+        result.reason = "Уже в цьому стані, запис не надсилався";
       } else {
         if (desired) {
-          station->ac->turn_on();
+          target->turn_on();
         } else {
-          station->ac->turn_off();
+          target->turn_off();
         }
         result.status = "sent";
         result.reason = "Команду передано в ESP-FBot";
@@ -296,6 +447,8 @@ void HomeStatusBridge::publish_() {
     ESP_LOGW(TAG, "Ingest is not configured");
     return;
   }
+  if (this->ingest_retry_at_ != 0 && static_cast<int32_t>(millis() - this->ingest_retry_at_) < 0) return;
+  this->ingest_retry_at_ = 0;
   const std::string payload = this->build_body_();
   this->results_.clear();
   std::vector<http_request::Header> headers;
@@ -303,7 +456,8 @@ void HomeStatusBridge::publish_() {
   headers.push_back({"x-ingest-secret", this->secret_});
   auto container = this->http_->post(this->url_, payload, headers);
   if (container == nullptr) {
-    ESP_LOGW(TAG, "Ingest POST failed to start");
+    ESP_LOGW(TAG, "Ingest POST failed to start, next try in 5 min");
+    this->ingest_retry_at_ = millis() + 300000;
     return;
   }
   std::string response;

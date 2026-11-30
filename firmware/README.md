@@ -2,7 +2,7 @@
 
 Плата: типовий модуль ESP-WROOM-32, 54×29×13 мм, USB–UART CH340C, живлення 5 В з USB. У PlatformIO це `esp32dev`. На Windows ставте драйвер WCH `CH341SER.EXE`, дивіться COM у Диспетчері пристроїв і перед завантаженням закривайте монітор порту. Якщо бачите `Failed to connect`, тримайте BOOT. Кроки українською: `docs/hardware-setup.md`.
 
-Станції Fossibot F2400 і Aferiy P210 читаються бібліотекою **ESP-FBot** (ESPHome-компонент [Ylianst/ESP-FBot](https://github.com/Ylianst/ESP-FBot), коміт `2b22754e7691` від 19 квітня 2026). Релізів у репозиторії немає, тому залежність зафіксована комітом у `homestatus.yaml`.
+Станції Fossibot F2400 і Aferiy P210 читаються бібліотекою **ESP-FBot** (ESPHome-компонент [Ylianst/ESP-FBot](https://github.com/Ylianst/ESP-FBot), коміт `2b22754e7691` від 19 квітня 2026). Релізів немає, а ESPHome не вміє стягнути сирий хеш коміту, тому дерево цього коміту лежить у `components/fbot` разом із ліцензією Apache-2.0.
 
 Окремої бібліотеки Arduino, пакета PlatformIO Registry чи компонента ESP-IDF для цих моделей немає. Власного розбору BLE-кадрів у цій прошивці немає: телеметрія і команди AC / ліміт зарядки йдуть лише через сутності ESP-FBot. Міст `homestatus_bridge` тільки збирає їх у JSON і шле на сайт.
 

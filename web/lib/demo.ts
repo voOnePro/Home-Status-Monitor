@@ -33,8 +33,13 @@ export function demoStation(stationId: string, now = Date.now()): StationSample 
     remainingMinutes: charging ? (aferiy ? 150 : 96) : aferiy ? 260 : 340,
     temperatureC: null,
     acOutput: true,
+    usbOutput: false,
+    dcOutput: false,
+    lightOutput: false,
     chargeState: charging ? "charging" : "discharging",
     chargeLimitPercent: aferiy ? 90 : 100,
+    acInHz: null,
+    grid: 2,
     timestamp: new Date(now).toISOString(),
     capabilities: {
       acOutput: { supported: true, reason: AC_REASON },
