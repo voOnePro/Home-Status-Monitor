@@ -34,6 +34,6 @@ npm run dev
 https://<ваш-домен>/api/ingest
 ```
 
-Тіло — JSON `{"stations":[...],"commandResults":[...]}`. Відповідь — `{"ok":true,"commands":[...]}`. Команди: `acOutput` (true/false), `chargeLimit` (60–100), `chargeSource` (плата відповість, що команда не підтримана).
+Тіло — JSON `{"stations":[...],"commandResults":[...]}`. Відповідь — `{"ok":true,"commands":[...]}`. Команди, які стають у чергу: `acOutput` (true/false) і `chargeLimit` (ціле 60–100). `chargeSource` сайт відхиляє одразу: у ESP-FBot такої команди немає, тож на плату вона не потрапляє.
 
 Секрет у репозиторій не кладіть. У прикладі стоїть `dev-ingest-secret-change-me`.

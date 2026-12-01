@@ -1,0 +1,11 @@
+# Vercel збирає лише web/ (Root Directory = web). Решту репозиторію не завантажуємо.
+firmware/
+homekit/
+docs/
+backup/
+web/node_modules/
+web/.next/
+web/data/
+web/scripts/
+web/.env
+web/.env.*

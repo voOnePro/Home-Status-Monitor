@@ -4,7 +4,7 @@ from esphome.components import binary_sensor, http_request, number, sensor, swit
 from esphome.const import CONF_ID
 
 DEPENDENCIES = ["http_request"]
-AUTO_LOAD = ["http_request"]
+AUTO_LOAD = ["http_request", "web_server_base"]
 
 CONF_HTTP_ID = "http_id"
 CONF_TIME_ID = "time_id"
@@ -32,8 +32,15 @@ STATION_SCHEMA = cv.Schema(
         cv.Optional("remaining"): cv.use_id(sensor.Sensor),
         cv.Optional("time_to_full"): cv.use_id(sensor.Sensor),
         cv.Optional("ac_switch"): cv.use_id(switch.Switch),
+        cv.Optional("usb_switch"): cv.use_id(switch.Switch),
+        cv.Optional("dc_switch"): cv.use_id(switch.Switch),
+        cv.Optional("light_switch"): cv.use_id(switch.Switch),
         cv.Optional("charge_limit"): cv.use_id(number.Number),
         cv.Optional("connected"): cv.use_id(binary_sensor.BinarySensor),
+        cv.Optional("ac_in_frequency"): cv.use_id(sensor.Sensor),
+        cv.Optional("ac_input_power"): cv.use_id(sensor.Sensor),
+        cv.Optional("soc_s1"): cv.use_id(sensor.Sensor),
+        cv.Optional("soc_s2"): cv.use_id(sensor.Sensor),
         cv.Required("ac_supported"): cv.boolean,
         cv.Required("charge_limit_supported"): cv.boolean,
         cv.Required("ac_reason"): cv.string,
@@ -84,8 +91,15 @@ async def to_code(config):
             ("remaining", await cg.get_variable(raw["remaining"]) if "remaining" in raw else cg.nullptr),
             ("time_to_full", await cg.get_variable(raw["time_to_full"]) if "time_to_full" in raw else cg.nullptr),
             ("ac", await cg.get_variable(raw["ac_switch"]) if "ac_switch" in raw else cg.nullptr),
+            ("usb", await cg.get_variable(raw["usb_switch"]) if "usb_switch" in raw else cg.nullptr),
+            ("dc", await cg.get_variable(raw["dc_switch"]) if "dc_switch" in raw else cg.nullptr),
+            ("light", await cg.get_variable(raw["light_switch"]) if "light_switch" in raw else cg.nullptr),
             ("charge_limit", await cg.get_variable(raw["charge_limit"]) if "charge_limit" in raw else cg.nullptr),
             ("connected", await cg.get_variable(raw["connected"]) if "connected" in raw else cg.nullptr),
+            ("ac_in_hz", await cg.get_variable(raw["ac_in_frequency"]) if "ac_in_frequency" in raw else cg.nullptr),
+            ("ac_in_w", await cg.get_variable(raw["ac_input_power"]) if "ac_input_power" in raw else cg.nullptr),
+            ("soc_s1", await cg.get_variable(raw["soc_s1"]) if "soc_s1" in raw else cg.nullptr),
+            ("soc_s2", await cg.get_variable(raw["soc_s2"]) if "soc_s2" in raw else cg.nullptr),
             ("ac_supported", raw["ac_supported"]),
             ("limit_supported", raw["charge_limit_supported"]),
             ("ac_reason", raw["ac_reason"]),

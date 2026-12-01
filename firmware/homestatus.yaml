@@ -16,6 +16,9 @@ logger:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  # Роутер може вимикатися разом зі світлом. Без перезапуску плата далі читає станції по Bluetooth
+  # і пише журнал, а коли Wi-Fi повернеться — сервер дозаповнить прогалини з цього журналу.
+  reboot_timeout: 0s
   ap:
     ssid: HomeStatus-Setup
     password: !secret ota_password
@@ -36,7 +39,8 @@ http_request:
   timeout: 10s
 
 external_components:
-  - source: github://ylianst/esp-fbot@2b22754e7691
+  # ESPHome cannot fetch a raw commit with git fetch --depth=1. The pinned
+  # tree of Ylianst/ESP-FBot @ 2b22754e7691 lives in components/fbot.
   - source:
       type: local
       path: components
@@ -51,17 +55,22 @@ esp32_ble_tracker:
             for (const char *mark : marks) {
               if (!name.empty() && name.find(mark) != std::string::npos) interesting = true;
             }
+            char text[48];
             for (const auto &uuid : x.get_service_uuids()) {
-              const std::string text = uuid.to_string();
-              if (text.find("a002") != std::string::npos || text.find("A002") != std::string::npos) {
+              uuid.to_str(text);
+              const std::string rendered(text);
+              if (rendered.find("a002") != std::string::npos || rendered.find("A002") != std::string::npos) {
                 interesting = true;
               }
             }
             if (!interesting) return;
-            ESP_LOGI("hs-scan", "addr=%s name=%s rssi=%d services=%u", x.address_str().c_str(), name.c_str(),
-                     x.get_rssi(), (unsigned) x.get_service_uuids().size());
+            char addr[18];
+            x.address_str_to(addr);
+            ESP_LOGI("hs-scan", "addr=%s name=%s rssi=%d services=%u", addr, name.c_str(), x.get_rssi(),
+                     (unsigned) x.get_service_uuids().size());
             for (const auto &uuid : x.get_service_uuids()) {
-              ESP_LOGI("hs-scan", "  uuid=%s", uuid.to_string().c_str());
+              uuid.to_str(text);
+              ESP_LOGI("hs-scan", "  uuid=%s", text);
             }
 
 ble_client:
@@ -104,6 +113,18 @@ sensor:
     time_to_full:
       id: full_fossibot
       name: "F2400 time to full"
+    ac_in_frequency:
+      id: hz_fossibot
+      name: "F2400 AC input frequency"
+    ac_input_power:
+      id: acin_fossibot
+      name: "F2400 AC input"
+    battery_s1_level:
+      id: s1_fossibot
+      name: "F2400 extra battery 1"
+    battery_s2_level:
+      id: s2_fossibot
+      name: "F2400 extra battery 2"
   - platform: fbot
     fbot_id: fbot_aferiy
     battery_level:
@@ -127,6 +148,18 @@ sensor:
     time_to_full:
       id: full_aferiy
       name: "P210 time to full"
+    ac_in_frequency:
+      id: hz_aferiy
+      name: "P210 AC input frequency"
+    ac_input_power:
+      id: acin_aferiy
+      name: "P210 AC input"
+    battery_s1_level:
+      id: s1_aferiy
+      name: "P210 extra battery 1"
+    battery_s2_level:
+      id: s2_aferiy
+      name: "P210 extra battery 2"
 
 switch:
   - platform: fbot
@@ -134,11 +167,29 @@ switch:
     ac:
       id: ac_fossibot
       name: "F2400 AC"
+    usb:
+      id: usb_fossibot
+      name: "F2400 USB"
+    dc:
+      id: dc_fossibot
+      name: "F2400 DC"
+    light:
+      id: light_fossibot
+      name: "F2400 light"
   - platform: fbot
     fbot_id: fbot_aferiy
     ac:
       id: ac_aferiy
       name: "P210 AC"
+    usb:
+      id: usb_aferiy
+      name: "P210 USB"
+    dc:
+      id: dc_aferiy
+      name: "P210 DC"
+    light:
+      id: light_aferiy
+      name: "P210 light"
 
 number:
   - platform: fbot
@@ -179,10 +230,10 @@ homestatus_bridge:
   time_id: sntp_time
   ingest_url: !secret ingest_url
   ingest_secret: !secret ingest_secret
-  interval: 15s
+  interval: 60s  # Vercel + Upstash: раз на хвилину, щоб вкластися в безкоштовні ліміти
   stations:
     - station_id: fossibot
-      name: "Fossibot F2400"
+      name: "Fossibot F2400 · POWER-0084"
       model: F2400
       protocol: "esp-fbot@2b22754e7691"
       source: ble
@@ -194,15 +245,22 @@ homestatus_bridge:
       remaining: empty_fossibot
       time_to_full: full_fossibot
       ac_switch: ac_fossibot
+      usb_switch: usb_fossibot
+      dc_switch: dc_fossibot
+      light_switch: light_fossibot
       charge_limit: limit_fossibot
       connected: link_fossibot
+      ac_in_frequency: hz_fossibot
+      ac_input_power: acin_fossibot
+      soc_s1: s1_fossibot
+      soc_s2: s2_fossibot
       ac_supported: true
       charge_limit_supported: true
       ac_reason: "ESP-FBot (коміт 2b22754) вмикає вихід AC через switch.ac: запис 0 або 1 у holding 26. Міст не шле запис, якщо перемикач уже в потрібному стані. Бібліотека не містить окремого захисту від помилки F2400, де будь-який запис перемикає вихід."
       charge_limit_reason: "ESP-FBot пише holding 67 через number.threshold_charge. Міст приймає лише 60–100, як офіційний застосунок. Власний обмежувач бібліотеки ширший, 10–100."
       charge_source_reason: "У ESP-FBot немає команди джерела зарядки. Регістр типу DC-входу знайдено лише на іншій моделі (P280), не в цій бібліотеці."
     - station_id: aferiy
-      name: "Aferiy P210"
+      name: "Aferiy P210 · POWER-0343"
       model: P210
       protocol: "esp-fbot@2b22754e7691"
       source: ble
@@ -214,8 +272,15 @@ homestatus_bridge:
       remaining: empty_aferiy
       time_to_full: full_aferiy
       ac_switch: ac_aferiy
+      usb_switch: usb_aferiy
+      dc_switch: dc_aferiy
+      light_switch: light_aferiy
       charge_limit: limit_aferiy
       connected: link_aferiy
+      ac_in_frequency: hz_aferiy
+      ac_input_power: acin_aferiy
+      soc_s1: s1_aferiy
+      soc_s2: s2_aferiy
       ac_supported: true
       charge_limit_supported: true
       ac_reason: "Той самий ESP-FBot, що й для F2400: switch.ac пише holding 26. Окремого коду під P210 у бібліотеці немає. Міст не шле запис, якщо стан уже збігається."

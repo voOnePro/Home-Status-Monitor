@@ -6,4 +6,12 @@ web/.env.local
 firmware/.esphome/
 firmware/.venv/
 firmware/secrets.yaml
+homekit/node_modules/
+homekit/persist/
+homekit/pairing.json
 *.pyc
+backup/
+web/.vercel/
+web/.env.*.local
+*.tsbuildinfo
+.vercel/
