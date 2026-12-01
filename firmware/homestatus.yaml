@@ -116,6 +116,12 @@ sensor:
     ac_input_power:
       id: acin_fossibot
       name: "F2400 AC input"
+    battery_s1_level:
+      id: s1_fossibot
+      name: "F2400 extra battery 1"
+    battery_s2_level:
+      id: s2_fossibot
+      name: "F2400 extra battery 2"
   - platform: fbot
     fbot_id: fbot_aferiy
     battery_level:
@@ -145,6 +151,12 @@ sensor:
     ac_input_power:
       id: acin_aferiy
       name: "P210 AC input"
+    battery_s1_level:
+      id: s1_aferiy
+      name: "P210 extra battery 1"
+    battery_s2_level:
+      id: s2_aferiy
+      name: "P210 extra battery 2"
 
 switch:
   - platform: fbot
@@ -237,6 +249,8 @@ homestatus_bridge:
       connected: link_fossibot
       ac_in_frequency: hz_fossibot
       ac_input_power: acin_fossibot
+      soc_s1: s1_fossibot
+      soc_s2: s2_fossibot
       ac_supported: true
       charge_limit_supported: true
       ac_reason: "ESP-FBot (коміт 2b22754) вмикає вихід AC через switch.ac: запис 0 або 1 у holding 26. Міст не шле запис, якщо перемикач уже в потрібному стані. Бібліотека не містить окремого захисту від помилки F2400, де будь-який запис перемикає вихід."
@@ -262,6 +276,8 @@ homestatus_bridge:
       connected: link_aferiy
       ac_in_frequency: hz_aferiy
       ac_input_power: acin_aferiy
+      soc_s1: s1_aferiy
+      soc_s2: s2_aferiy
       ac_supported: true
       charge_limit_supported: true
       ac_reason: "Той самий ESP-FBot, що й для F2400: switch.ac пише holding 26. Окремого коду під P210 у бібліотеці немає. Міст не шле запис, якщо стан уже збігається."

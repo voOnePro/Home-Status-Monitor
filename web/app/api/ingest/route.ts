@@ -16,6 +16,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
   const body = (await request.json()) as {
+    hist?: import("@/lib/buckets").BoardHistory;
     stations?: Record<string, unknown>[];
     commandResults?: { id: string; stationId: string; command: string; status: string; reason: string }[];
   };

@@ -110,6 +110,10 @@ std::string HomeStatusBridge::build_status_() const {
     append_number_(out, s.ac_in_hz, 1);
     out += ",\"acInW\":";
     append_number_(out, s.ac_in_w, 0);
+    out += ",\"socS1\":";
+    append_number_(out, s.soc_s1, 1);
+    out += ",\"socS2\":";
+    append_number_(out, s.soc_s2, 1);
     snprintf(buf, sizeof(buf), ",\"grid\":%d,\"socHist\":[", grid_state_(s));
     out += buf;
     // від найстаршого кошика до найновішого (end)
@@ -254,6 +258,10 @@ std::string HomeStatusBridge::build_body_() const {
     append_number_(body, s.ac_in_hz, 1);
     body += ",\"acInW\":";
     append_number_(body, s.ac_in_w, 0);
+    body += ",\"socS1\":";
+    append_number_(body, s.soc_s1, 1);
+    body += ",\"socS2\":";
+    append_number_(body, s.soc_s2, 1);
     body += ",\"grid\":";
     body += static_cast<char>('0' + this->grid_state_(s));
     body += ",\"timestamp\":";
@@ -296,7 +304,41 @@ std::string HomeStatusBridge::build_body_() const {
     body += json_escape_(r.reason);
     body += "\"}";
   }
-  body += "]}";
+  body += "]";
+  // Останні 6 год власного журналу: сервер заповнить ними хвилини, коли POST не доходив
+  if (this->hist_bucket_ >= 0) {
+    constexpr int kTail = 72;
+    char buf[48];
+    snprintf(buf, sizeof(buf), ",\"hist\":{\"end\":%lld,\"step\":%d,\"stations\":{", (long long) this->hist_bucket_,
+             HIST_STEP_S);
+    body += buf;
+    for (size_t i = 0; i < this->stations_.size() && i < this->hist_.size(); i++) {
+      if (i) body += ',';
+      body += "\"";
+      body += json_escape_(this->stations_[i].station_id);
+      body += "\":{\"soc\":[";
+      std::string grid;
+      for (int k = 0; k < kTail; k++) {
+        const int64_t b = this->hist_bucket_ - (kTail - 1) + k;
+        const int idx = static_cast<int>(((b % HIST_LEN) + HIST_LEN) % HIST_LEN);
+        const uint8_t soc = this->hist_[i].soc[idx];
+        const uint8_t g = this->hist_[i].grid[idx];
+        if (k) body += ',';
+        if (soc == 255) {
+          body += "-1";
+        } else {
+          snprintf(buf, sizeof(buf), "%u", soc);
+          body += buf;
+        }
+        grid += g == 2 ? '-' : static_cast<char>('0' + g);
+      }
+      body += "],\"grid\":\"";
+      body += grid;
+      body += "\"}";
+    }
+    body += "}}";
+  }
+  body += "}";
   return body;
 }
 

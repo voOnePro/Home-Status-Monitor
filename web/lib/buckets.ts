@@ -78,3 +78,31 @@ export function toHistory(b: Buckets | undefined, sinceMs: number): HistoryPoint
   }
   return out;
 }
+
+export type BoardHistory = {
+  end: number;
+  step: number;
+  stations: Record<string, { soc: number[]; grid: string }>;
+};
+
+/** Дозаповнює журнал історією з плати: лише кошики, яких на сервері немає (прогалини, коли POST не доходив). */
+export function mergeBoardHistory(current: Buckets | undefined, board: BoardHistory | undefined): Buckets | undefined {
+  if (!current || !board || board.step !== current.step || !board.stations) return current;
+  for (const [id, h] of Object.entries(board.stations)) {
+    const st = current.stations[id];
+    if (!st || !Array.isArray(h.soc) || typeof h.grid !== "string") continue;
+    const n = h.soc.length;
+    let grid = st.grid;
+    for (let k = 0; k < n; k++) {
+      const bucket = board.end - (n - 1) + k;
+      const i = BUCKET_LEN - 1 - (current.end - bucket);
+      if (i < 0 || i >= BUCKET_LEN) continue;
+      const soc = h.soc[k];
+      if (st.soc[i] == null && typeof soc === "number" && soc >= 0 && soc <= 100) st.soc[i] = soc;
+      const g = h.grid[k];
+      if (grid[i] === "-" && (g === "0" || g === "1")) grid = grid.slice(0, i) + g + grid.slice(i + 1);
+    }
+    st.grid = grid;
+  }
+  return current;
+}

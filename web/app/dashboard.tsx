@@ -30,6 +30,7 @@ const chargeLabel: Record<string, string> = {
 
 const linkLabel: Record<string, string> = {
   connected: "на зв'язку",
+  stale: "дані застаріли",
   simulated: "симуляція",
   disconnected: "немає зв'язку",
 };
@@ -350,7 +351,11 @@ export function Dashboard() {
                     <small> %</small>
                   </p>
                   <p className="state">
-                    {chargeLabel[station.chargeState] ?? station.chargeState} · {linkLabel[station.link] ?? station.link} · {sourceLabel[station.source] ?? station.source}
+                    {chargeLabel[station.chargeState] ?? station.chargeState} · {linkLabel[station.link] ?? station.link}
+                    {station.link === "stale"
+                      ? ` з ${new Date(station.timestamp).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}`
+                      : ""}{" "}
+                    · {sourceLabel[station.source] ?? station.source}
                   </p>
                 </div>
               </div>

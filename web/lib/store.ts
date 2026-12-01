@@ -1,6 +1,6 @@
 import { promises as fs } from "fs";
 import path from "path";
-import { addSamples, BUCKET_STEP, tail } from "./buckets";
+import { addSamples, BUCKET_STEP, mergeBoardHistory, tail, type BoardHistory } from "./buckets";
 import { demoHistory, demoStation } from "./demo";
 import { fetchOutageSchedule, type OutageSchedule } from "./outage";
 import { deviceSettings, loadSettings } from "./settings";
@@ -116,7 +116,8 @@ export async function viewStations(now = Date.now()) {
     const stations = STATION_IDS.map((id) => {
       const stored = db.stations[id];
       if (fresh(stored, now)) return { sample: stored, demo: false };
-      if (!demoOn) return { sample: stored ?? null, demo: false };
+      // Немає свіжих даних: показуємо останній замір, але явно позначаємо, що він застарів
+      if (!demoOn) return { sample: stored ? { ...stored, link: "stale" } : null, demo: false };
       return { sample: withOverlay(demoStation(id, now), db), demo: true };
     });
     const liveHistory = db.history;
@@ -205,6 +206,7 @@ function normalize(raw: Record<string, unknown>, receivedAt: string): StationSam
 }
 
 export async function ingest(body: {
+  hist?: BoardHistory;
   stations?: Record<string, unknown>[];
   commandResults?: CommandResult[];
 }) {
@@ -235,6 +237,7 @@ export async function ingest(body: {
     }
     db.history = db.history.slice(-120); // ~30 хв для «живих» графіків; довша історія — у buckets
     if (samples.length) db.buckets = addSamples(db.buckets, samples, Date.now());
+    db.buckets = mergeBoardHistory(db.buckets, body.hist);
     if (Array.isArray(body.commandResults)) {
       db.results.push(...body.commandResults.filter((item) => item && item.stationId && item.command));
       db.results = db.results.slice(-40);
@@ -345,12 +348,19 @@ export async function einkPayload(nowMs = Date.now()) {
     const s = db.stations[id];
     const live = fresh(s, nowMs);
     const t = tail(db.buckets, id, 288, nowMs);
+    // Останній відомий заряд з журналу (коли плата тимчасово не на зв'язку)
+    let lastIdx = -1;
+    for (let k = t.soc.length - 1; k >= 0; k--) if (t.soc[k] >= 0) { lastIdx = k; break; }
+    const lastSoc = lastIdx >= 0 ? t.soc[lastIdx] : null;
+    const lastAgeMin = lastIdx >= 0 ? Math.round(((t.soc.length - 1 - lastIdx) * BUCKET_STEP) / 60) : null;
     return {
       id,
       model: s?.model || id,
       name: settings.stations.names[id] || s?.model || id,
       link: live && s?.link === "connected",
       soc: live ? s?.socPercent ?? null : null,
+      lastSoc,
+      lastAgeMin,
       grid: live ? s?.grid ?? 2 : 2,
       socHist: t.soc,
       gridHist: t.grid,

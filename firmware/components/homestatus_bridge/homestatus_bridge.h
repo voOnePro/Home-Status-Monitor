@@ -42,6 +42,8 @@ struct HomeStatusStation {
   binary_sensor::BinarySensor *connected{nullptr};
   sensor::Sensor *ac_in_hz{nullptr};  // частота на вході AC: ~50 Гц = мережа є
   sensor::Sensor *ac_in_w{nullptr};   // потужність із мережі
+  sensor::Sensor *soc_s1{nullptr};    // додаткова батарея, слот 1
+  sensor::Sensor *soc_s2{nullptr};    // додаткова батарея, слот 2
   bool ac_supported{false};
   bool limit_supported{false};
   std::string ac_reason;
