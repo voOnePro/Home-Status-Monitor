@@ -16,6 +16,9 @@ logger:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  # Роутер може вимикатися разом зі світлом. Без перезапуску плата далі читає станції по Bluetooth
+  # і пише журнал, а коли Wi-Fi повернеться — сервер дозаповнить прогалини з цього журналу.
+  reboot_timeout: 0s
   ap:
     ssid: HomeStatus-Setup
     password: !secret ota_password

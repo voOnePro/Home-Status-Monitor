@@ -96,6 +96,10 @@ class HomeStatusBridge : public Component, public AsyncWebHandler {
   std::vector<HomeStatusStation> stations_;
   std::vector<CommandResult> results_;
   uint32_t ingest_retry_at_{0};  // після невдалого POST чекаємо, щоб не блокувати цикл щоразу
+  // Діагностика відправки на сервер (видно в /status.json)
+  uint32_t ingest_ok_{0}, ingest_fail_{0};
+  int ingest_last_status_{0};  // HTTP-код останньої спроби; -1 — не вдалося з'єднатися
+  uint32_t ingest_last_ok_ms_{0};
 
   // Журнал: 288 кошиків по 5 хв = 24 год. soc 0..100 або 255 (невідомо);
   // grid: 0 — мережі не було (хоч раз у кошику), 1 — була, 2 — невідомо.

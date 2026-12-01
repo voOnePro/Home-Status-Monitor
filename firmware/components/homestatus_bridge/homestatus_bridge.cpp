@@ -1,6 +1,7 @@
 #include "homestatus_bridge.h"
 
 #include "esphome/components/http_request/http_request.h"
+#include "esphome/components/network/util.h"
 #include "esphome/core/log.h"
 
 #include <cmath>
@@ -88,9 +89,22 @@ std::string HomeStatusBridge::build_status_() const {
   char buf[64];
   int64_t now_ts = 0;
   if (this->clock_ != nullptr && this->clock_->now().is_valid()) now_ts = this->clock_->now().timestamp;
-  snprintf(buf, sizeof(buf), "{\"now\":%lld,\"step\":%d,\"end\":%lld,\"stations\":[", (long long) now_ts,
-           HIST_STEP_S, (long long) this->hist_bucket_);
+  snprintf(buf, sizeof(buf), "{\"now\":%lld,\"step\":%d,\"end\":%lld,", (long long) now_ts, HIST_STEP_S,
+           (long long) this->hist_bucket_);
   out += buf;
+  {
+    char diag[200];
+    const bool waiting = this->ingest_retry_at_ != 0 && static_cast<int32_t>(millis() - this->ingest_retry_at_) < 0;
+    snprintf(diag, sizeof(diag),
+             "\"ingest\":{\"ok\":%u,\"fail\":%u,\"last\":%d,\"lastOkSec\":%d,\"retryInSec\":%d,\"uptimeSec\":%u,"
+             "\"heap\":%u},",
+             (unsigned) this->ingest_ok_, (unsigned) this->ingest_fail_, this->ingest_last_status_,
+             this->ingest_last_ok_ms_ ? (int) ((millis() - this->ingest_last_ok_ms_) / 1000) : -1,
+             waiting ? (int) ((this->ingest_retry_at_ - millis()) / 1000) : 0, (unsigned) (millis() / 1000),
+             (unsigned) esp_get_free_heap_size());
+    out += diag;
+  }
+  out += "\"stations\":[";
   for (size_t i = 0; i < this->stations_.size(); i++) {
     const auto &s = this->stations_[i];
     if (i) out += ',';
@@ -489,6 +503,7 @@ void HomeStatusBridge::publish_() {
     ESP_LOGW(TAG, "Ingest is not configured");
     return;
   }
+  if (!network::is_connected()) return;  // без Wi-Fi не пробуємо й не йдемо в паузу — журнал пишеться далі
   if (this->ingest_retry_at_ != 0 && static_cast<int32_t>(millis() - this->ingest_retry_at_) < 0) return;
   this->ingest_retry_at_ = 0;
   const std::string payload = this->build_body_();
@@ -498,8 +513,10 @@ void HomeStatusBridge::publish_() {
   headers.push_back({"x-ingest-secret", this->secret_});
   auto container = this->http_->post(this->url_, payload, headers);
   if (container == nullptr) {
-    ESP_LOGW(TAG, "Ingest POST failed to start, next try in 5 min");
-    this->ingest_retry_at_ = millis() + 300000;
+    ESP_LOGW(TAG, "Ingest POST failed to start, next try in 2 min");
+    this->ingest_retry_at_ = millis() + 120000;
+    this->ingest_fail_++;
+    this->ingest_last_status_ = -1;
     return;
   }
   std::string response;
@@ -521,8 +538,13 @@ void HomeStatusBridge::publish_() {
   container->end();
   if (status < 200 || status >= 300) {
     ESP_LOGW(TAG, "Ingest HTTP %d", status);
+    this->ingest_fail_++;
+    this->ingest_last_status_ = status;
     return;
   }
+  this->ingest_ok_++;
+  this->ingest_last_status_ = status;
+  this->ingest_last_ok_ms_ = millis();
   this->apply_commands_(response);
 }
 
